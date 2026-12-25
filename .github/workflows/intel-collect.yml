@@ -5,18 +5,28 @@ on:
     - cron: "*/10 * * * *"
   workflow_dispatch:
 
+permissions:
+  contents: none
+  id-token: write
+
 jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Trigger server-side collect
+      - name: Trigger server-side collect via OIDC
         env:
-          INTEL_COLLECT_SECRET: ${{ secrets.INTEL_COLLECT_SECRET }}
+          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
         run: |
-          test -n "$INTEL_COLLECT_SECRET" || { echo "::error::repo secret INTEL_COLLECT_SECRET 未配置"; exit 1; }
-          curl -fsS -X POST "https://ahqyenl6wmt4w.kimi.site/api/intel/collect" \
-            -H "X-Intel-Collect-Secret: $INTEL_COLLECT_SECRET" \
+          set -euo pipefail
+          TOKEN="$(curl -fsS --max-time 30 \
+            -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cos-intel-collect" \
+            | jq -r .value)"
+          test -n "$TOKEN" -a "$TOKEN" != "null"
+          curl -fsS --max-time 120 \
+            -X POST "https://ahqyenl6wmt4w.kimi.site/api/intel/collect" \
+            -H "Authorization: Bearer $TOKEN" \
             -H "Content-Type: application/json" \
-            --max-time 120 \
             -d '{}'

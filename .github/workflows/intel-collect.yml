@@ -1,0 +1,22 @@
+name: intel-collect
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger server-side collect
+        env:
+          INTEL_COLLECT_SECRET: ${{ secrets.INTEL_COLLECT_SECRET }}
+        run: |
+          test -n "$INTEL_COLLECT_SECRET" || { echo "::error::repo secret INTEL_COLLECT_SECRET 未配置"; exit 1; }
+          curl -fsS -X POST "https://ahqyenl6wmt4w.kimi.site/api/intel/collect" \
+            -H "X-Intel-Collect-Secret: $INTEL_COLLECT_SECRET" \
+            -H "Content-Type: application/json" \
+            --max-time 120 \
+            -d '{}'

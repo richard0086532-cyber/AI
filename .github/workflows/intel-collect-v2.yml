@@ -1,0 +1,53 @@
+name: intel-collect-v2
+
+on:
+  schedule:
+    - cron: "4,14,24,34,44,54 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: none
+  id-token: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger server-side collect via OIDC
+        run: |
+          set -euo pipefail
+          TOKEN_RESPONSE="$(mktemp)"
+          COLLECT_RESPONSE="$(mktemp)"
+          trap 'rm -f "$TOKEN_RESPONSE" "$COLLECT_RESPONSE"' EXIT
+
+          # Never print the token response or token. Use GitHub's built-in OIDC environment directly.
+          if ! curl -fsS --max-time 30 \
+            -o "$TOKEN_RESPONSE" \
+            -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cos-intel-collect"; then
+            echo "OIDC token request failed"
+            exit 1
+          fi
+          TOKEN="$(jq -r '.value // empty' "$TOKEN_RESPONSE")"
+          if [ -z "$TOKEN" ]; then
+            echo "OIDC token response did not contain a token"
+            exit 1
+          fi
+
+          # The collect response is deliberately non-secret and contains actionable validation errors.
+          if ! HTTP_STATUS="$(curl -sS --max-time 120 \
+            -o "$COLLECT_RESPONSE" \
+            -w '%{http_code}' \
+            -X POST "https://ahqyenl6wmt4w.kimi.site/api/intel/collect" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{}')"; then
+            echo "Collect request failed before receiving an HTTP response"
+            exit 1
+          fi
+          echo "Collect HTTP status: $HTTP_STATUS"
+          cat "$COLLECT_RESPONSE"
+          echo
+          test "$HTTP_STATUS" = "200"
+          jq -e '.ok == true' "$COLLECT_RESPONSE" >/dev/null

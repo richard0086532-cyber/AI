@@ -1,8 +1,7 @@
-name: intel-collect
+name: intel-collect-legacy
 
+# Retired: the schedule is registered in intel-collect-v2.yml.
 on:
-  schedule:
-    - cron: "9,19,29,39,49,59 * * * *"
   workflow_dispatch:
 
 permissions:
